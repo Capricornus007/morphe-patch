@@ -368,8 +368,16 @@ jobs:
           d["_patches_version"] = "${{ matrix.patches }}"
           json.dump(d, open('versions.json', 'w'), indent=2)
           PY
-          gh release upload morphe-patched --repo "$GITHUB_REPOSITORY" --clobber \
-            "${APP}-patched.apk" versions.json
+          upload_ok=false
+          for t in 1 2 3; do
+            if gh release upload morphe-patched --repo "$GITHUB_REPOSITORY" --clobber \
+              "${APP}-patched.apk" versions.json; then
+              upload_ok=true; break
+            fi
+            echo "::warning::release upload 失敗（第 $t/3 次），重試"
+            sleep $((t * 5))
+          done
+          [ "$upload_ok" = true ] || { echo "::error::release upload 3 次皆失敗"; exit 1; }
           echo "已發布 ${APP}-patched.apk（來源 $VER）"
 
       - name: 上傳 artifact 備份
