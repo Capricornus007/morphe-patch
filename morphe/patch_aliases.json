@@ -1,5 +1,8 @@
 {
-  "_comment": "舊 piko-newx 的 'NewX: xxx' patch 名 → 主倉 crimera/piko（Capricornus007/piko fork）新名。換源後 export.json 仍是舊命名，apply_selections.py 用這張表映射，否則 Piko bundle 因 patch 名全對不上而整個跳過（morphe #56：52 個 patch 全沒啟用）。",
+  "_comment": "舊補丁源 patch 名 → 現行名的對照。原本只為 piko-newx 的 'NewX: xxx' 而建（morphe #56）；2026-12-04 補入 Morphe 官方補丁的改名三筆（export.json 仍用舊名，改名後會靜默漏補）。同名以 bundle 內實際存在的名字為準，找不到就原樣保留並列為缺失。",
+  "Search comments": "Comment search",
+  "Play albums songs": "Play album songs",
+  "Hide buttons": "Hide music action buttons",
   "NewX: Browse tweet object": "Share Tweet as Image",
   "NewX: Clone": "Clone",
   "NewX: Crash logs": "Show changelogs",

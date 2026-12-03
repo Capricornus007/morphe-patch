@@ -6,7 +6,7 @@
 """
 import json, os, re, sys
 
-_ALIAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'piko_patch_aliases.json')
+_ALIAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patch_aliases.json')
 try:
     with open(_ALIAS_PATH) as _f:
         _ALIASES = json.load(_f)
@@ -24,20 +24,32 @@ def decode_value(v):
     except Exception:
         return v
 
-def canonical(name):
+def canonical(name, bundle_patches=None):
     """把舊補丁源的 patch 名歸一化到新版名字。
 
-    piko-newx 已歸檔，補丁源換成 crimera/piko 主倉（Capricornus007/piko fork），
-    舊 export.json 的 'NewX: xxx' 名字在新版全對不上（morphe #56：52 個 patch
-    一個都沒匹配到 → 整個 Piko bundle 被跳過 → X 12.46.1 只補到 Morphe/X-Shim）。
+    piko-newx 已歸檔，補丁源換成 crimera/piko 主倉（Capricornus007/piko fork）。
+    2026-12-04 修：piko v3.13.0 的 bundle 同時收錄舊 'NewX: xxx' 與新名，
+    52 個匯出名有 51 個原封不動就對得上；但別名表會把它們改寫成不存在的目標，
+    反而弄壞 16 個本來能用的對應（靜默漏補）。所以優先沿用原名，只有原名
+    對不上時才用別名表，最後才剝 'NewX:' 前綴。
     """
+    if bundle_patches is not None:
+        if name in bundle_patches:
+            return name
+        if name in _ALIASES and _ALIASES[name] in bundle_patches:
+            return _ALIASES[name]
+        stripped = re.sub(r'^NewX:\s*', '', name)
+        if stripped in bundle_patches:
+            return stripped
+        # 三者都對不上就維持原狀（呼叫端會列為缺失）。
+        return name
     if name in _ALIASES:
         return _ALIASES[name]
     # 未在表內的 'NewX: xxx' 退而求其次剝前綴（新版多數補丁已去前綴）。
     return re.sub(r'^NewX:\s*', '', name)
 
-def canonical_list(names):
-    return [canonical(n) for n in names]
+def canonical_list(names, bundle_patches=None):
+    return [canonical(n, bundle_patches) for n in names]
 
 def bundle_matches(bundle_patches, selected):
     if not selected:
@@ -112,13 +124,13 @@ def apply(export, options_path, package):
         ob = bundles[best_i]
         if best_score == -1:
             print('== %s: patch 名全對不上，用 meta.source 兜底認源' % name)
-        sel_set = set(canonical_list(sel))
+        sel_set = set(canonical_list(sel, ob['patches']))
         # 先全部關掉，再開所選的（匯出檔是完整選擇）
         for pname, pdata in ob['patches'].items():
             pdata['enabled'] = pname in sel_set
         # 套 option 值（舊名先歸一到新版）
         for pname, popts in opts.items():
-            cname = canonical(pname)
+            cname = canonical(pname, ob['patches'])
             if cname not in ob['patches']:
                 print('!! option 對應的 patch 不存在: %s' % pname)
                 continue
@@ -126,7 +138,7 @@ def apply(export, options_path, package):
             for k, v in popts.items():
                 tgt[k] = decode_value(v)
         # 用歸一化後的名字判斷缺失，避免舊名造成假 missing
-        canon_sel = canonical_list(sel)
+        canon_sel = canonical_list(sel, ob['patches'])
         missing = [p for p in canon_sel if p not in ob['patches']]
         if missing:
             print('!! %s: %d 個所選 patch 在最新版不存在: %s' % (name, len(missing), ', '.join(missing)))
