@@ -212,19 +212,22 @@ jobs:
           # 未認證 curl 打 api.github.com，撞 60 req/hr/IP 限流 → 403。
           _url=""
           for _t in 1 2 3; do
-            _url=$(gh api 'repos/MorpheApp/morphe-desktop/releases?per_page=30' \
-              --jq '[.[]
-                 | {tag: .tag_name, url: ([.assets[] | select(.name | endswith("-all.jar"))][0].browser_download_url)}
-                 | map(select(.url != null))
-                 | sort_by(.tag | ltrimstr("v") | [splits("[-.]")] | map(tonumber? // 0))
-                 | last | .url' 2>/dev/null) \
-              && [ -n "$_url" ] && [ "$_url" != "null" ] && break
+            # 只讓 jq 印 tag\turl（舊 jq 也吃得下），版本比較交給 sort -V —— runner
+            # 上的 jq 較舊，寫在同一支多行 --jq 裡的 splits/tonumber? 在這裡會整段
+            # 失敗（run #47172522040 實測：三次重試都取不到 → ::error 收工）。
+            # 多行 --jq 在 $( ... ) 管線裡也會被吃掉內容，所以整支寫成一行。
+            # 另外 old release 排在 stable 前（v2.6.0-dev.1 < v2.6.0），只有沒有
+            # 更新發佈時才會挑到舊 dev —— 那正是原本的 bug 場景。
+            _row=$(gh api 'repos/MorpheApp/morphe-desktop/releases?per_page=30' --jq '[.[] | {tag: .tag_name, url: ([.assets[] | select(.name | endswith("-all.jar"))][0].browser_download_url)}] | map(select(.url != null)) | .[] | "\(.tag)\t\(.url)"' | sort -V -k1,1 | tail -1)
+            _tag=$(printf '%s' "$_row" | cut -f1)
+            _url=$(printf '%s' "$_row" | cut -f2)
+            [ -n "$_url" ] && [ "$_url" != "null" ] && [ -n "$_tag" ] && break
             echo "::warning::解析 morphe-desktop 下載址失敗（第 $_t/3 次），重試"
             sleep $((_t * 10))
           done
           [ -n "$_url" ] && [ "$_url" != "null" ] \
             || { echo "::error::morphe-desktop 找不到 -all.jar 發佈"; exit 1; }
-          echo "下載 $_url"
+          echo "選中 $_tag → $_url"
           curl -fsSL --retry 3 -o morphe-desktop.jar "$_url"
           ls -la morphe-desktop.jar
 
