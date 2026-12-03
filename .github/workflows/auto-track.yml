@@ -197,7 +197,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: 下載 morphe-desktop（最新 prerelease，跟著尖端走）
+      # 2026-12-04 修 run #47160817488：原本只挑 prerelease，抓到 v2.6.0-dev.1
+      # （bundled morphe-patcher 2.7.0），而 morphe-patches v2.5.0-dev.11 的
+      # mpp 宣告 Patcher-Version: 2.8.2、其內 patch 呼叫
+      # addInstructions(MutableMethod, int, String, ExternalLabel...)
+      # ——舊版只有 addInstructions(MutableMethod, int, String)，
+      # 於是拋 java.lang.NoSuchMethodError。改成取「所有發佈中版本最大者」
+      # （含 stable；dev 落後時一樣會抓到最新 stable），跟著尖端走。
+      - name: 下載 morphe-desktop（版本最大的發佈，跟著尖端走）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -206,13 +213,17 @@ jobs:
           _url=""
           for _t in 1 2 3; do
             _url=$(gh api 'repos/MorpheApp/morphe-desktop/releases?per_page=30' \
-              --jq '[.[] | select(.prerelease) | .assets[] | select(.name | endswith("-all.jar"))][0].browser_download_url' 2>/dev/null) \
+              --jq '[.[]
+                 | {tag: .tag_name, url: ([.assets[] | select(.name | endswith("-all.jar"))][0].browser_download_url)}
+                 | map(select(.url != null))
+                 | sort_by(.tag | ltrimstr("v") | [splits("[-.]")] | map(tonumber? // 0))
+                 | last | .url' 2>/dev/null) \
               && [ -n "$_url" ] && [ "$_url" != "null" ] && break
             echo "::warning::解析 morphe-desktop 下載址失敗（第 $_t/3 次），重試"
             sleep $((_t * 10))
           done
           [ -n "$_url" ] && [ "$_url" != "null" ] \
-            || { echo "::error::morphe-desktop 找不到 prerelease -all.jar"; exit 1; }
+            || { echo "::error::morphe-desktop 找不到 -all.jar 發佈"; exit 1; }
           echo "下載 $_url"
           curl -fsSL --retry 3 -o morphe-desktop.jar "$_url"
           ls -la morphe-desktop.jar
