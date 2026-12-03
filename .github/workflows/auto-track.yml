@@ -296,6 +296,11 @@ jobs:
             battery-guru)
               # patches-bundle.json 在 release 資產、不在 repo 樹（run #2 實測 404）；
               # 動態抓最新 release，符合自動追蹤與禁止退版。
+              # 2026-12-04 查證：這個 repo 已轉手/改名為 rushiforai/morphe-patches
+              # （repo id 1255669474 不變，舊名是 301 redirect，不是搶註；原作者
+              # rushiranpise 仍是主要貢獻者）。舊寫法照舊可用——releases/latest
+              # 的 redirect 會一路轉到同名資產（實測舊名/新名下載結果一致），
+              # 所以這裡不硬釘版本號，讓它繼續自然跟著上游走。
               BUNDLE_URL=$(gh api repos/rushiranpise/morphe-patches/releases/latest \
                 --jq '.assets[] | select(.name=="patches-bundle.json") | .browser_download_url')
               echo "battery-guru bundle: $BUNDLE_URL"
