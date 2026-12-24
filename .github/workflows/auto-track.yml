@@ -346,6 +346,7 @@ jobs:
               java -jar morphe-desktop.jar patch \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --options-file app-options.json --force --continue-on-error \
+                -r patch-result.json \
                 -o patched.apk source.apk 2>&1 | tee patch.log ;;
             twitter)
               # PIKO_MPP 由「產生 options 檔」step 解析並寫入 GITHUB_ENV
@@ -354,12 +355,14 @@ jobs:
                 --patches "${PIKO_MPP:?PIKO_MPP 未設定}" \
                 --patches https://gitlab.com/inotia00/x-shim \
                 --options-file app-options.json --force --continue-on-error \
+                -r patch-result.json \
                 -o patched.apk source.apkm 2>&1 | tee patch.log ;;
             battery-guru)
               java -jar morphe-desktop.jar patch \
                 --patches "$BUNDLE_URL" \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --options-file app-options.json --force --continue-on-error \
+                -r patch-result.json \
                 -o patched.apk source.apkm 2>&1 | tee patch.log ;;
           esac
           ls -la patched.apk
@@ -368,6 +371,10 @@ jobs:
           if [ "$failed" -ne 0 ]; then
             echo "::error::$failed 個 patch 套用失敗，拒絕發布："
             grep '^ERROR: Failed:' patch.log
+            if [ -f patch-result.json ]; then
+              echo "=== patch-result.json ==="
+              cat patch-result.json
+            fi
             exit 1
           fi
 
