@@ -149,6 +149,9 @@ def apply(export, options_path, package):
         json.dump(bundles, f, indent=2, ensure_ascii=False)
     if missing_total:
         print('!! 共 %d 個 patch 未套用' % len(missing_total))
+        print('::error::%d 個所選 patch 在最新版不存在：%s' %
+              (len(missing_total), ', '.join(missing_total)))
+        return 1
     return 0
 
 def main():

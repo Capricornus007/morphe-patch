@@ -43,14 +43,18 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       has_work: ${{ steps.plan.outputs.has_work }}
+      patches: ${{ steps.plan.outputs.patches }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: 安裝 apkeep（自動抓來源用，best-effort）
-        continue-on-error: true
+      - name: 安裝 apkeep（自動抓來源用）
         run: |
-          URL=$(gh api repos/EFForg/apkeep/releases/latest --jq '.assets[] | select(.name | test("x86_64-unknown-linux-gnu\\.tar\\.(gz|xz|bz2)$")) | .browser_download_url' | head -1)
+          # 2026-12-24：EFForg/apkeep 1.1.0 已不再發布 *.tar.{gz,xz,bz2}，只發裸執行檔
+          # apkeep-x86_64-unknown-linux-gnu（16,939,544 B）；舊 regex 抓不到 URL，
+          # run 51638903021 實測 URL 為空、curl 221、apkeep command not found。
+          URL=$(gh api repos/EFForg/apkeep/releases/latest --jq '.assets[] | select(.name | test("^apkeep-x86_64-unknown-linux-gnu(\\.tar\\.(gz|xz|bz2))?$")) | .browser_download_url' | head -1)
           echo "apkeep: $URL"
+          [ -n "$URL" ] || { echo "::error::找不到 apkeep x86_64-unknown-linux-gnu 下載檔"; exit 1; }
           # 先落檔再按副檔名解壓：管線餵 tar 會在格式猜錯時 SIGPIPE（run #1 實測 curl 23）。
           case "$URL" in
             *.tar.gz)  curl -fsSL "$URL" -o /tmp/apkeep.tgz && tar -xzf /tmp/apkeep.tgz -C /tmp ;;
@@ -58,8 +62,8 @@ jobs:
             *.tar.bz2) curl -fsSL "$URL" -o /tmp/apkeep.tbz && tar -xjf /tmp/apkeep.tbz -C /tmp ;;
             *)         curl -fsSL "$URL" -o /tmp/apkeep.bin && install -m755 /tmp/apkeep.bin /usr/local/bin/apkeep ;;
           esac
-          find /tmp -maxdepth 3 -name apkeep -type f -exec install -m755 {} /usr/local/bin/apkeep \; || true
-          apkeep --version || echo "::warning::apkeep 不可用，僅靠用戶上傳來源"
+          find /tmp -maxdepth 3 -name apkeep -type f -exec install -m755 {} /usr/local/bin/apkeep \; 2>/dev/null || true
+          apkeep --version || { echo "::error::apkeep 安裝後仍不可用"; exit 1; }
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -177,6 +181,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('matrix=' + json.dumps(matrix, separators=(',', ':')) + '\n')
               f.write('has_work=' + ('true' if has_work else 'false') + '\n')
+              f.write('patches=' + latest_patches + '\n')
           print('matrix =', json.dumps(matrix))
           print('has_work =', has_work)
           PY
@@ -328,12 +333,16 @@ jobs:
         env:
           APP: ${{ matrix.app }}
         run: |
+          # 保留 --continue-on-error 讓所有失敗都被列出，但有任何 ERROR: Failed: 就讓
+          # job 失敗（禁止把失敗藏進成功裡；run 51638903021 的四個 job 都因這個
+          # 旗標而顯示 success，實際 youtube/twitter/battery-guru 各有 patch 失敗）。
+          set -o pipefail
           case "$APP" in
             youtube|youtube-music)
               java -jar morphe-desktop.jar patch \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --options-file app-options.json --force --continue-on-error \
-                -o patched.apk source.apk ;;
+                -o patched.apk source.apk 2>&1 | tee patch.log ;;
             twitter)
               # PIKO_MPP 由「產生 options 檔」step 解析並寫入 GITHUB_ENV
               java -jar morphe-desktop.jar patch \
@@ -341,15 +350,22 @@ jobs:
                 --patches "${PIKO_MPP:?PIKO_MPP 未設定}" \
                 --patches https://gitlab.com/inotia00/x-shim \
                 --options-file app-options.json --force --continue-on-error \
-                -o patched.apk source.apkm ;;
+                -o patched.apk source.apkm 2>&1 | tee patch.log ;;
             battery-guru)
               java -jar morphe-desktop.jar patch \
                 --patches "$BUNDLE_URL" \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --options-file app-options.json --force --continue-on-error \
-                -o patched.apk source.apkm ;;
+                -o patched.apk source.apkm 2>&1 | tee patch.log ;;
           esac
           ls -la patched.apk
+          failed=$(grep -c '^ERROR: Failed:' patch.log || true)
+          failed=${failed:-0}
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::$failed 個 patch 套用失敗，拒絕發布："
+            grep '^ERROR: Failed:' patch.log
+            exit 1
+          fi
 
       - name: 以用戶 keystore 簽署
         env:
@@ -367,7 +383,7 @@ jobs:
           apksigner verify --print-certs patched-signed.apk | sed -n '1,2p'
           mv patched-signed.apk "${{ matrix.app }}-patched.apk"
 
-      - name: 發布到 release morphe-patched + 更新 versions.json
+      - name: 發布 APK 到 release morphe-patched
         env:
           GH_TOKEN: ${{ github.token }}
           APP: ${{ matrix.app }}
@@ -377,20 +393,10 @@ jobs:
             gh release create morphe-patched --repo "$GITHUB_REPOSITORY" \
               --title "morphe-patched" \
               --notes "Morphe 修補成品（自動追蹤管線產出）。morphe-apk-sources 裡的是未修補素材，不要拿來裝。"
-          gh release download morphe-patched -p versions.json -O versions.json --repo "$GITHUB_REPOSITORY" 2>/dev/null || echo '{}' > versions.json
-          python3 - <<PY
-          import json
-          d = json.load(open('versions.json'))
-          d["$APP"] = {"version": "$VER", "patched_at": "$(date -u +%FT%TZ)"}
-          # 補丁换代觸發的記賬：四個 job 都寫同一個值，最後寫入者攜帶它。
-          # 併發覆蓋最壞情況是少記一個 App 的版本 → 下輪多修一次，無害。
-          d["_patches_version"] = "${{ matrix.patches }}"
-          json.dump(d, open('versions.json', 'w'), indent=2)
-          PY
           upload_ok=false
           for t in 1 2 3; do
             if gh release upload morphe-patched --repo "$GITHUB_REPOSITORY" --clobber \
-              "${APP}-patched.apk" versions.json; then
+              "${APP}-patched.apk"; then
               upload_ok=true; break
             fi
             echo "::warning::release upload 失敗（第 $t/3 次），重試"
@@ -398,6 +404,76 @@ jobs:
           done
           [ "$upload_ok" = true ] || { echo "::error::release upload 3 次皆失敗"; exit 1; }
           echo "已發布 ${APP}-patched.apk（來源 $VER）"
+
+      - name: 記錄本 App 的版本資訊（artifact，供 record job 單一寫入 versions.json）
+        env:
+          APP: ${{ matrix.app }}
+          VER: ${{ matrix.version }}
+          PATCHES: ${{ matrix.patches }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          json.dump(
+              {"app": os.environ["APP"], "version": os.environ["VER"], "patches": os.environ["PATCHES"]},
+              open("meta.json", "w"),
+              ensure_ascii=False,
+          )
+          PY
+          cat meta.json
+
+      - name: 上傳版本中繼資料
+        uses: actions/upload-artifact@v7
+        with:
+          name: meta-${{ matrix.app }}
+          path: meta.json
+          retention-days: 7
+
+  record:
+    needs: [plan, patch]
+    if: ${{ needs.plan.outputs.has_work == 'true' && needs.patch.result == 'success' }}
+    runs-on: ubuntu-latest
+    name: 更新 versions.json
+    steps:
+      - name: 收集各 App 的版本中繼資料
+        uses: actions/download-artifact@v7
+        with:
+          pattern: meta-*
+          path: meta
+
+      - name: 單一 job 更新 versions.json（避免矩陣併發互相覆蓋）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # run 51638903021 實測：四個 matrix job 同時 download→改→--clobber 上傳同一份
+          # versions.json，後寫者蓋掉先寫者，導致 youtube-music 9.51.51 的 APK 已更新
+          # 但 versions.json 仍停在 9.47.53。改成全部 patch 成功後由本 job 一次寫入。
+          gh release download morphe-patched -p versions.json -O versions.json --repo "$GITHUB_REPOSITORY" 2>/dev/null || echo '{}' > versions.json
+          python3 - <<'PY'
+          import datetime, glob, json
+          d = json.load(open('versions.json'))
+          metas = [json.load(open(p)) for p in sorted(glob.glob('meta/*/meta.json'))]
+          if not metas:
+              raise SystemExit('沒有收到任何 meta-*/meta.json，不更新 versions.json')
+          now = datetime.datetime.now(datetime.timezone.utc).strftime('%FT%TZ')
+          for m in metas:
+              d[m['app']] = {'version': m['version'], 'patched_at': now}
+          patches = sorted({m['patches'] for m in metas})
+          if len(patches) != 1 or not patches[0]:
+              raise SystemExit(f'matrix patches 不一致或為空: {patches}')
+          d['_patches_version'] = patches[0]
+          json.dump(d, open('versions.json', 'w'), indent=2, ensure_ascii=False)
+          print(json.dumps(d, indent=2, ensure_ascii=False))
+          PY
+          upload_ok=false
+          for t in 1 2 3; do
+            if gh release upload morphe-patched --repo "$GITHUB_REPOSITORY" --clobber versions.json; then
+              upload_ok=true; break
+            fi
+            echo "::warning::versions.json upload 失敗（第 $t/3 次），重試"
+            sleep $((t * 5))
+          done
+          [ "$upload_ok" = true ] || { echo "::error::versions.json upload 3 次皆失敗"; exit 1; }
+          echo "versions.json 已更新：$(cat versions.json)"
 
       - name: 上傳 artifact 備份
         uses: actions/upload-artifact@v7
