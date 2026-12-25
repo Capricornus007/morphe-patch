@@ -1,8 +1,9 @@
 {
-  "_comment": "舊補丁源 patch 名 → 現行名的對照。原本只為 piko-newx 的 'NewX: xxx' 而建（morphe #56）；2026-12-04 補入 Morphe 官方補丁的改名三筆（export.json 仍用舊名，改名後會靜默漏補）。同名以 bundle 內實際存在的名字為準，找不到就原樣保留並列為缺失。",
+  "_comment": "舊補丁源 patch 名 → 現行名的對照。原本只為 piko-newx 的 'NewX: xxx' 而建（morphe #56）；2026-12-04 補入 Morphe 官方補丁的改名三筆（export.json 仍用舊名，改名後會靜默漏補）；2026-12-26 補入 'GmsCore support' → 'MicroG support'（上游 v2.8.0-dev.6 起改名，run 51770691492 因找不到舊名而失敗）。同名以 bundle 內實際存在的名字為準，找不到就原樣保留並列為缺失。",
   "Search comments": "Comment search",
   "Play albums songs": "Play album songs",
   "Hide buttons": "Hide music action buttons",
+  "GmsCore support": "MicroG support",
   "NewX: Browse tweet object": "Share Tweet as Image",
   "NewX: Clone": "Clone",
   "NewX: Crash logs": "Show changelogs",
