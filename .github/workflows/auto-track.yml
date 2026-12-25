@@ -293,10 +293,19 @@ jobs:
                 || { echo "::error::fork piko MPP 資產解析失敗"; exit 1; }
               echo "piko MPP: $PIKO_MPP"
               echo "PIKO_MPP=$PIKO_MPP" >> "$GITHUB_ENV"
+              # 2026-12-25：x-shim 的 fork（Capricornus007/x-shim）已移植到
+              # Morphe Patcher 2.9.2-dev.3 並發布 v1.7.1；改傳 fork 的最新 MPP 資產，
+              # 避免 morphe-desktop 解析成上游舊版。
+              XSHIM_MPP=$(gh api 'repos/Capricornus007/x-shim/releases?per_page=5' \
+                --jq '[.[] | .assets[] | select(.name | endswith(".mpp"))][0].browser_download_url')
+              [ -n "$XSHIM_MPP" ] && [ "$XSHIM_MPP" != "null" ] \
+                || { echo "::error::fork x-shim MPP 資產解析失敗"; exit 1; }
+              echo "x-shim MPP: $XSHIM_MPP"
+              echo "XSHIM_MPP=$XSHIM_MPP" >> "$GITHUB_ENV"
               java -jar morphe-desktop.jar options-create \
                 --patches https://github.com/MorpheApp/morphe-patches \
                 --patches "$PIKO_MPP" \
-                --patches https://gitlab.com/inotia00/x-shim --prerelease \
+                --patches "$XSHIM_MPP" --prerelease \
                 -f com.twitter.android -o app-options.json ;;
             battery-guru)
               # patches-bundle.json 在 release 資產、不在 repo 樹（run #2 實測 404）；
@@ -349,11 +358,11 @@ jobs:
                 -r patch-result.json \
                 -o patched.apk source.apk 2>&1 | tee patch.log ;;
             twitter)
-              # PIKO_MPP 由「產生 options 檔」step 解析並寫入 GITHUB_ENV
+              # PIKO_MPP／XSHIM_MPP 由「產生 options 檔」step 解析並寫入 GITHUB_ENV
               java -jar morphe-desktop.jar patch \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --patches "${PIKO_MPP:?PIKO_MPP 未設定}" \
-                --patches https://gitlab.com/inotia00/x-shim \
+                --patches "${XSHIM_MPP:?XSHIM_MPP 未設定}" \
                 --options-file app-options.json --force --continue-on-error \
                 -r patch-result.json \
                 -o patched.apk source.apkm 2>&1 | tee patch.log ;;
