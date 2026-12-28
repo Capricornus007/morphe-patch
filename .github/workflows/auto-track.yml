@@ -346,10 +346,12 @@ jobs:
       - name: 修補
         env:
           APP: ${{ matrix.app }}
+          VER: ${{ matrix.version }}
         run: |
-          # 保留 --continue-on-error 讓所有失敗都被列出，但有任何 ERROR: Failed: 就讓
-          # job 失敗（禁止把失敗藏進成功裡；run 51638903021 的四個 job 都因這個
-          # 旗標而顯示 success，實際 youtube/twitter/battery-guru 各有 patch 失敗）。
+          # 保留 --continue-on-error 讓所有失敗都被列出；預設任何 ERROR: Failed: 就讓
+          # job 失敗（禁止把失敗藏進成功裡）。唯一例外是 morphe/incompatible_patches.json
+          # 明列的「已知不相容」補丁：全部失敗都在清單內才放行，且必定印 warning，
+          # 並把缺的補丁記進 versions.json。有任何未列出的失敗仍然紅。
           set -o pipefail
           case "$APP" in
             youtube|youtube-music)
@@ -379,13 +381,17 @@ jobs:
           failed=$(grep -c '^ERROR: Failed:' patch.log || true)
           failed=${failed:-0}
           if [ "$failed" -ne 0 ]; then
-            echo "::error::$failed 個 patch 套用失敗，拒絕發布："
+            echo "::error::$failed 個 patch 套用失敗："
             grep '^ERROR: Failed:' patch.log
-            if [ -f patch-result.json ]; then
-              echo "=== patch-result.json ==="
-              cat patch-result.json
+            if python3 morphe/check_patch_failures.py "$APP" "$VER" patch.log; then
+              echo "::warning::上述失敗全在已知不相容清單內，仍發布成品（功能缺該補丁）"
+            else
+              if [ -f patch-result.json ]; then
+                echo "=== patch-result.json ==="
+                cat patch-result.json
+              fi
+              exit 1
             fi
-            exit 1
           fi
 
       - name: 以用戶 keystore 簽署
@@ -433,9 +439,21 @@ jobs:
           PATCHES: ${{ matrix.patches }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import json, os, re
+          failed = []
+          if os.path.exists('patch.log'):
+              failed = sorted({
+                  m.group(1).strip()
+                  for line in open('patch.log', errors='replace')
+                  if (m := re.match(r'^ERROR: Failed: (.+)$', line.strip()))
+              })
           json.dump(
-              {"app": os.environ["APP"], "version": os.environ["VER"], "patches": os.environ["PATCHES"]},
+              {
+                  "app": os.environ["APP"],
+                  "version": os.environ["VER"],
+                  "patches": os.environ["PATCHES"],
+                  "unavailable_patches": failed,
+              },
               open("meta.json", "w"),
               ensure_ascii=False,
           )
@@ -477,7 +495,10 @@ jobs:
               raise SystemExit('沒有收到任何 meta-*/meta.json，不更新 versions.json')
           now = datetime.datetime.now(datetime.timezone.utc).strftime('%FT%TZ')
           for m in metas:
-              d[m['app']] = {'version': m['version'], 'patched_at': now}
+              entry = {'version': m['version'], 'patched_at': now}
+              if m.get('unavailable_patches'):
+                  entry['unavailable_patches'] = m['unavailable_patches']
+              d[m['app']] = entry
           patches = sorted({m['patches'] for m in metas})
           if len(patches) != 1 or not patches[0]:
               raise SystemExit(f'matrix patches 不一致或為空: {patches}')

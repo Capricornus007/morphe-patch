@@ -1,0 +1,6 @@
+{
+  "com.twitter.android|12.55.0-beta.01": {
+    "patches": ["PostOptionsPatch"],
+    "reason": "piko v3.15.0 的 NewX post-options resolver 尚未適配 12.55.0-beta.01：inline post-options row icon consumer 找不到（found 0）。PostOptionsPatch 是多個 NewX 功能的依賴，會被自動拉起而失敗；其餘補丁照常套用。待上游修好後移除本條目。"
+  }
+}
