@@ -490,8 +490,10 @@ jobs:
           python3 - <<'PY'
           import datetime, glob, json
           d = json.load(open('versions.json'))
-          metas = [json.load(open(p)) for p in sorted(glob.glob('meta/*/meta.json'))]
+          metas = [json.load(open(p)) for p in sorted(glob.glob('meta/**/meta.json', recursive=True))]
           if not metas:
+              import subprocess
+              subprocess.run(['find', 'meta', '-maxdepth', '3', '-ls'])
               raise SystemExit('沒有收到任何 meta-*/meta.json，不更新 versions.json')
           now = datetime.datetime.now(datetime.timezone.utc).strftime('%FT%TZ')
           for m in metas:
