@@ -125,6 +125,9 @@ def apply(export, options_path, package):
         if best_score == -1:
             print('== %s: patch 名全對不上，用 meta.source 兜底認源' % name)
         sel_set = set(canonical_list(sel, ob['patches']))
+        version = sys.argv[4] if len(sys.argv) > 4 else ""
+        for dis in _DISABLED.get((package, version), []):
+            sel_set = {p for p in sel_set if dis.lower() not in p.lower()}
         # 先全部關掉，再開所選的（匯出檔是完整選擇）
         for pname, pdata in ob['patches'].items():
             pdata['enabled'] = pname in sel_set
@@ -167,3 +170,13 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+# 2026-12-28：新 Twitter 12.55.0-beta.01 改版，上游 3 個補丁尚未適配；
+# 在 options 層強制關閉，其餘補丁照常自動修補（等待上游更新後移除此表）。
+_DISABLED = {
+    ("com.twitter.android", "12.55.0-beta.01"): [
+        "Customize media menu items",
+        "Gallery profile Photos tab",
+        "PostOptionsPatch",
+    ],
+}
