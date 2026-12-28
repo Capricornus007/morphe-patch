@@ -135,7 +135,7 @@ def apply(export, options_path, package):
         if best_score == -1:
             print('== %s: patch 名全對不上，用 meta.source 兜底認源' % name)
         sel_set = set(canonical_list(sel, ob['patches']))
-        version = sys.argv[4] if len(sys.argv) > 4 else ""
+        version = os.environ.get("VERSION", "")
         for dis in _DISABLED.get((package, version), []):
             sel_set = {p for p in sel_set if dis.lower() not in p.lower()}
         # 先全部關掉，再開所選的（匯出檔是完整選擇）
