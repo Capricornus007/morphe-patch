@@ -340,7 +340,7 @@ jobs:
             battery-guru)   PKG=com.paget96.batteryguru ;;
           esac
           curl -fsSL -o export.json "https://github.com/$GITHUB_REPOSITORY/releases/download/morphe-apk-sources/morphe_all_selections.json"
-          python3 morphe/apply_selections.py export.json app-options.json "$PKG"
+          python3 morphe/apply_selections.py export.json app-options.json "$PKG" "${{ matrix.version }}"
 
       - name: 修補
         env:
