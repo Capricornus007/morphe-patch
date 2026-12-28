@@ -12,6 +12,16 @@ try:
         _ALIASES = json.load(_f)
 except Exception:
     _ALIASES = {}
+# 2026-12-28：新 Twitter 12.55.0-beta.01 改版，上游 3 個補丁尚未適配；
+# 在 options 層強制關閉，其餘補丁照常自動修補（等待上游更新後移除此表）。
+_DISABLED = {
+    ("com.twitter.android", "12.55.0-beta.01"): [
+        "Customize media menu items",
+        "Gallery profile Photos tab",
+        "PostOptionsPatch",
+    ],
+}
+
 
 def load_export(path):
     with open(path) as f:
@@ -170,13 +180,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
-# 2026-12-28：新 Twitter 12.55.0-beta.01 改版，上游 3 個補丁尚未適配；
-# 在 options 層強制關閉，其餘補丁照常自動修補（等待上游更新後移除此表）。
-_DISABLED = {
-    ("com.twitter.android", "12.55.0-beta.01"): [
-        "Customize media menu items",
-        "Gallery profile Photos tab",
-        "PostOptionsPatch",
-    ],
-}
