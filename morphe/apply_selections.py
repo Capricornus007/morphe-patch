@@ -12,13 +12,13 @@ try:
         _ALIASES = json.load(_f)
 except Exception:
     _ALIASES = {}
-# 2026-12-28：新 Twitter 12.55.0-beta.01 改版，上游 3 個補丁尚未適配；
+# 2026-12-28：新 Twitter 12.55.0-beta.01 改版，上游 2 個補丁尚未適配；
 # 在 options 層強制關閉，其餘補丁照常自動修補（等待上游更新後移除此表）。
+# PostOptionsPatch 已於 piko v3.15.2 修好（列渲染改用暫存寄存器保住被覆寫的 action），不再列入。
 _DISABLED = {
     ("com.twitter.android", "12.55.0-beta.01"): [
         "Customize media menu items",
         "Gallery profile Photos tab",
-        "PostOptionsPatch",
     ],
 }
 
