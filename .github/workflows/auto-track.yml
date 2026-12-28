@@ -385,6 +385,10 @@ jobs:
             grep '^ERROR: Failed:' patch.log
             if python3 morphe/check_patch_failures.py "$APP" "$VER" patch.log; then
               echo "::warning::上述失敗全在已知不相容清單內，仍發布成品（功能缺該補丁）"
+              if [ -f patch-result.json ]; then
+                echo "=== patch-result.json（已知不相容，仍列出錯誤細節）==="
+                cat patch-result.json
+              fi
             else
               if [ -f patch-result.json ]; then
                 echo "=== patch-result.json ==="
