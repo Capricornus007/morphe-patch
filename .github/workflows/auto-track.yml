@@ -428,6 +428,14 @@ jobs:
           [ "$upload_ok" = true ] || { echo "::error::release upload 3 次皆失敗"; exit 1; }
           echo "已發布 ${APP}-patched.apk（來源 $VER）"
 
+      - name: 上傳修補後 APK 備份（artifact）
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.app }}-patched
+          path: ${{ matrix.app }}-patched.apk
+          retention-days: 30
+          if-no-files-found: error
+
       - name: 記錄本 App 的版本資訊（artifact，供 record job 單一寫入 versions.json）
         env:
           APP: ${{ matrix.app }}
@@ -515,9 +523,3 @@ jobs:
           [ "$upload_ok" = true ] || { echo "::error::versions.json upload 3 次皆失敗"; exit 1; }
           echo "versions.json 已更新：$(cat versions.json)"
 
-      - name: 上傳 artifact 備份
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.app }}-patched
-          path: ${{ matrix.app }}-patched.apk
-          retention-days: 30
