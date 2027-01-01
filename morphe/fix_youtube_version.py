@@ -5,17 +5,30 @@
 字串都原地去掉 -BETA 後綴（新字串較短，原地覆寫並更新 length 欄位，
 其餘字串 offset 不受影響）——以後換新版 APK 不用改腳本。
 
-用法: fix_youtube_version.py <src.apk> <dst.apk>
+用法: fix_youtube_version.py <src.apk|src.apkm> <dst>
 （沿革：21.46.520-BETA → 21.46.520；本次 21.46.522-BETA → 21.46.522）
+2027-01-01：支援 .apkm/.xapk 容器（APKPure 原簽拆分包）：manifest 在內層
+base apk（如 com.google.android.youtube.apk）裡，原地改完再寫回容器。
 """
-import zipfile, struct, sys, re
+import io, zipfile, struct, sys, re
 
 PAT = re.compile(r'^\d+(\.\d+)+-BETA$')
 
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     with zipfile.ZipFile(src) as z:
-        data = bytearray(z.read('AndroidManifest.xml'))
+        names = z.namelist()
+        inner_name = None  # 容器（.apkm/.xapk）時指向內層 base apk
+        if 'AndroidManifest.xml' in names:
+            data = bytearray(z.read('AndroidManifest.xml'))
+        else:
+            inner_name = next((n for n in names if n.endswith('.apk')
+                               and not n.startswith('config.')), None)
+            if inner_name is None:
+                inner_name = next(n for n in names if n.endswith('.apk'))
+            inner = zipfile.ZipFile(z.open(inner_name))
+            data = bytearray(inner.read('AndroidManifest.xml'))
+            print('container source: patching manifest inside %s' % inner_name)
 
     type_, hsize, size = struct.unpack_from('<HHI', data, 0)
     assert type_ == 0x0003
@@ -63,6 +76,17 @@ def main():
             buf = zin.read(item.filename)
             if item.filename == 'AndroidManifest.xml':
                 buf = bytes(data)
+            elif inner_name is not None and item.filename == inner_name:
+                # 容器：重寫內層 base apk 的 AndroidManifest.xml
+                inner_src = zipfile.ZipFile(zin.open(item.filename))
+                ibuf = io.BytesIO()
+                with zipfile.ZipFile(ibuf, 'w', zipfile.ZIP_DEFLATED) as izout:
+                    for i2 in inner_src.infolist():
+                        b2 = inner_src.read(i2.filename)
+                        if i2.filename == 'AndroidManifest.xml':
+                            b2 = bytes(data)
+                        izout.writestr(i2, b2)
+                buf = ibuf.getvalue()
             zout.writestr(item, buf)
     print('written:', dst)
 

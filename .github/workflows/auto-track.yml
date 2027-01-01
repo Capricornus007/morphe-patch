@@ -269,6 +269,10 @@ jobs:
           if [ -f source.apk ]; then
             python3 morphe/fix_youtube_version.py source.apk source-fixed.apk
             mv source-fixed.apk source.apk
+          elif [ -f source.apkm ]; then
+            # 2027-01-01：APKPure 原簽拆分包（容器），manifest 在內層 base apk 裡
+            python3 morphe/fix_youtube_version.py source.apkm source-fixed.apkm
+            mv source-fixed.apkm source.apkm
           fi
 
       - name: 產生 options 檔（--prerelease = 最新 dev 補丁）
@@ -355,11 +359,13 @@ jobs:
           set -o pipefail
           case "$APP" in
             youtube|youtube-music)
+              # 2027-01-01：來源可能是原簽容器（.apkm，Spoof signature 要原憑證）或合併 .apk
+              SRC_FILE=source.apkm; [ -f source.apkm ] || SRC_FILE=source.apk
               java -jar morphe-desktop.jar patch \
                 --patches https://github.com/MorpheApp/morphe-patches --prerelease \
                 --options-file app-options.json --force --continue-on-error \
                 -r patch-result.json \
-                -o patched.apk source.apk 2>&1 | tee patch.log ;;
+                -o patched.apk "$SRC_FILE" 2>&1 | tee patch.log ;;
             twitter)
               # PIKO_MPP／XSHIM_MPP 由「產生 options 檔」step 解析並寫入 GITHUB_ENV
               java -jar morphe-desktop.jar patch \
